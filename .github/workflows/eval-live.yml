@@ -1,0 +1,48 @@
+name: Live extraction eval
+
+# Calls Bedrock for real, so it runs only when the prompt/model code or the
+# golden dataset changes, or on demand. Needs two repo secrets:
+#   AWS_EVAL_ROLE_ARN  IAM role trusted for GitHub OIDC, allowed bedrock:InvokeModel
+#   BEDROCK_MODEL_ID   same value as the Lambda's MODEL_ID
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - lambda_function.py
+      - evals/**
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  live-eval:
+    runs-on: ubuntu-latest
+    env:
+      MODEL_ID: ${{ secrets.BEDROCK_MODEL_ID }}
+      ROLE_ARN: ${{ secrets.AWS_EVAL_ROLE_ARN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip when secrets are unavailable (forks)
+        id: gate
+        run: |
+          if [ -z "$MODEL_ID" ] || [ -z "$ROLE_ARN" ]; then
+            echo "Live eval secrets not set; skipping." >> "$GITHUB_STEP_SUMMARY"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'true'
+        with:
+          python-version: "3.14"
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          role-to-assume: ${{ secrets.AWS_EVAL_ROLE_ARN }}
+          aws-region: us-east-1
+      - if: steps.gate.outputs.run == 'true'
+        run: pip install -r requirements.txt
+      - name: Live eval against Bedrock
+        if: steps.gate.outputs.run == 'true'
+        run: python evals/run_eval.py --mode live

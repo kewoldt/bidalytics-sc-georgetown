@@ -1,0 +1,90 @@
+[
+  {
+    "caseNumber": "2026-101",
+    "plaintiff": "Coastal Federal Credit Union",
+    "defendant": "Alan R. Ward",
+    "tms": "02-0111-022-00-00",
+    "address": "12 Oak Street",
+    "county": "Georgetown",
+    "city": "Georgetown",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-102",
+    "plaintiff": "Palmetto Mortgage Co.",
+    "defendant": "Brenda Lyle",
+    "tms": "04-0222-031-00-00",
+    "address": "400 Main Street",
+    "county": "Georgetown",
+    "city": "Georgetown",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-103",
+    "plaintiff": "Harbor Bank, N.A.",
+    "defendant": "Carl Ives, Dana Ives, and Any Heirs",
+    "tms": "04-0187-115-00-00",
+    "address": "Unit 4, 55 Front St.",
+    "county": "Georgetown",
+    "city": "Murrells Inlet",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-104",
+    "plaintiff": "Lowcountry Servicing LLC",
+    "defendant": "Evan T. Brooks",
+    "tms": "03-0415-019-00-00",
+    "address": "9 Pine Rd.",
+    "county": "Georgetown",
+    "city": "Andrews",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-105",
+    "plaintiff": "Sandhill Loan Trust",
+    "defendant": "Faye Morgan",
+    "tms": "04-195E-201",
+    "address": "77 Marsh View Dr.",
+    "county": "Georgetown",
+    "city": "Pawleys Island",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-106",
+    "plaintiff": "Waccamaw Neck POA",
+    "defendant": "Glen O'Neal",
+    "tms": "03-416-022-05-00(lot)",
+    "address": "Lot 12 Cypress Run",
+    "county": "Georgetown",
+    "city": "Hemingway",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-107",
+    "plaintiff": "First Tidewater Bank",
+    "defendant": "Hal Jenkins Jr.",
+    "tms": "01-0205-077-00-00",
+    "address": "1500 Highmarket St",
+    "county": "Georgetown",
+    "city": "Georgetown",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  },
+  {
+    "caseNumber": "2026-108",
+    "plaintiff": "Inlet Credit Union",
+    "defendant": "Ivy Salters",
+    "tms": "02-0160-009-00-00",
+    "address": "Tract B Old Pee Dee Rd",
+    "county": "Georgetown",
+    "city": "Georgetown",
+    "auctionDate": "2026-03-02 00:00:00",
+    "state": "SC"
+  }
+]

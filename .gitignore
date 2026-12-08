@@ -3,3 +3,7 @@ lambda_deployment.zip
 *.iml
 .claude/
 __pycache__/
+evals/results/
+# Real county PDFs name private individuals; this repo is public, so keep them local
+evals/cases/real-*/
+evals/recordings/real-*.json

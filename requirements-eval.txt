@@ -1,0 +1,5 @@
+# Only needed to (re)build eval cases with evals/tools/; running the eval itself
+# needs just requirements.txt.
+-r requirements-dev.txt
+pdfplumber>=0.11
+reportlab>=4.2
