@@ -1,0 +1,6 @@
+{
+  "auction_date": "2026-03-02 00:00:00",
+  "source": "synthetic",
+  "verified": true,
+  "notes": "Covers last-comma split, Gtown expansion, no-comma default, and commas inside names/addresses."
+}

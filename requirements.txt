@@ -9,3 +9,4 @@ pymongo>=4.18.3
 certifi>=2026.10.18  # via requests
 urllib3>=2.8.0       # via requests
 dnspython>=2.9.0     # via pymongo
+soupsieve>=4.0.0     # via beautifulsoup4
