@@ -70,10 +70,8 @@ def create_session_with_retries():
 def get_first_monday_of_month(year, month):
     """Get the first Monday of a given month/year"""
     first_day = datetime(year, month, 1)
-    # Find the first Monday (weekday 0 = Monday)
-    days_ahead = 0 - first_day.weekday()
-    if days_ahead <= 0:  # Target day already happened this week or is today
-        days_ahead += 7
+    # Days until Monday (weekday 0); 0 when the 1st is itself a Monday.
+    days_ahead = (0 - first_day.weekday()) % 7
     return first_day + timedelta(days_ahead)
 
 def is_federal_holiday(date):
@@ -111,9 +109,12 @@ def get_auction_date(year, month):
     first_monday = get_first_monday_of_month(year, month)
     
     if is_federal_holiday(first_monday):
-        # Move to the next business day
-        auction_date = get_next_business_day(first_monday)
-        logger.info(f"First Monday {first_monday.strftime('%Y-%m-%d')} is a federal holiday, moving to next business day: {auction_date.strftime('%Y-%m-%d')}")
+        # County rule: "If the first Monday of the month is a holiday, they are
+        # held the next day or the next Monday in the month." The PDF and link
+        # text don't say which, so default to the following Monday (what the
+        # county did for Labor Day, Sept 2025) and flag it as an assumption.
+        auction_date = first_monday + timedelta(days=7)
+        logger.warning(f"First Monday {first_monday.strftime('%Y-%m-%d')} is a federal holiday; assuming the sale moves to the following Monday {auction_date.strftime('%Y-%m-%d')} (the county may hold it the next day instead)")
     else:
         auction_date = first_monday
         logger.info(f"Auction date set to first Monday: {auction_date.strftime('%Y-%m-%d')}")

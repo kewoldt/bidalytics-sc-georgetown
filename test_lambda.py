@@ -42,10 +42,13 @@ class TestDateMethods(unittest.TestCase):
         result = get_first_monday_of_month(2025, 1)
         self.assertEqual(result.date(), datetime(2025, 1, 6).date())
         
-        # September 2025 - first day is Monday, but the logic in lambda_function 
-        # moves to next Monday if the day has already happened, so first Monday is Sept 8
+        # September 2025 - the 1st is itself a Monday
         result = get_first_monday_of_month(2025, 9)
-        self.assertEqual(result.date(), datetime(2025, 9, 8).date())
+        self.assertEqual(result.date(), datetime(2025, 9, 1).date())
+
+        # December 2025 and June 2026 also start on a Monday
+        self.assertEqual(get_first_monday_of_month(2025, 12).date(), datetime(2025, 12, 1).date())
+        self.assertEqual(get_first_monday_of_month(2026, 6).date(), datetime(2026, 6, 1).date())
         
         # February 2025 - first day is Saturday, so first Monday is Feb 3
         result = get_first_monday_of_month(2025, 2)
@@ -61,16 +64,16 @@ class TestDateMethods(unittest.TestCase):
         july_4th = datetime(2025, 7, 4)
         self.assertTrue(is_federal_holiday(july_4th))
         
-        # Labor Day 2025 (first Monday in September = Sept 8, due to lambda logic)
-        labor_day = datetime(2025, 9, 8)
+        # Labor Day 2025 (first Monday in September = Sept 1)
+        labor_day = datetime(2025, 9, 1)
         self.assertTrue(is_federal_holiday(labor_day))
         
         # Regular day
         regular_day = datetime(2025, 3, 15)
         self.assertFalse(is_federal_holiday(regular_day))
         
-        # Not Labor Day (third Monday in September)
-        not_labor_day = datetime(2025, 9, 15)
+        # Not Labor Day (second Monday in September)
+        not_labor_day = datetime(2025, 9, 8)
         self.assertFalse(is_federal_holiday(not_labor_day))
     
     def test_get_next_business_day(self):
@@ -108,15 +111,28 @@ class TestDateMethods(unittest.TestCase):
     @patch('lambda_function.logger')
     def test_get_auction_date_with_holiday(self, mock_logger):
         """Test auction date calculation when first Monday is a holiday"""
-        # September 2025 - first Monday is Sept 8 (Labor Day), should move to Sept 9
+        # September 2025 - first Monday is Sept 1 (Labor Day); the county held
+        # the sale on the following Monday, Sept 8
         result = get_auction_date(2025, 9)
-        self.assertEqual(result.date(), datetime(2025, 9, 9).date())
-        
-        # Verify logging includes holiday message
-        expected_calls = [
-            unittest.mock.call("First Monday 2025-09-08 is a federal holiday, moving to next business day: 2025-09-09")
-        ]
-        mock_logger.info.assert_has_calls(expected_calls, any_order=True)
+        self.assertEqual(result.date(), datetime(2025, 9, 8).date())
+
+        # The holiday move is an assumption, so it is logged as a warning
+        self.assertIn("2025-09-01 is a federal holiday", mock_logger.warning.call_args[0][0])
+
+    @patch('lambda_function.logger')
+    def test_get_auction_date_edge_months(self, mock_logger):
+        """Months that start on a Monday, and every holiday that can fall on a first Monday"""
+        cases = {
+            (2025, 12): datetime(2025, 12, 1),  # 1st is a Monday, not a holiday
+            (2026, 6): datetime(2026, 6, 1),    # 1st is a Monday, not a holiday
+            (2026, 9): datetime(2026, 9, 14),   # Labor Day Sept 7 -> following Monday
+            (2029, 1): datetime(2029, 1, 8),    # New Year's Day on a Monday
+            (2022, 7): datetime(2022, 7, 11),   # July 4th is the first Monday
+            (2027, 1): datetime(2027, 1, 4),    # Jan 1 is a Friday, no holiday move
+        }
+        for (year, month), expected in cases.items():
+            with self.subTest(year=year, month=month):
+                self.assertEqual(get_auction_date(year, month).date(), expected.date())
 
 
 class TestFileTypeValidation(unittest.TestCase):
@@ -497,10 +513,10 @@ class TestFetchAndParseWebpage(unittest.TestCase):
         self.assertIsNone(auction_date)
 
     def test_holiday_month_bumps_auction_date(self):
-        """September's first Monday is Labor Day-adjacent; verify the bump.
+        """September's first Monday is Labor Day; verify the bump.
 
-        For 2027, the first Monday of September falls on the 6th, which the
-        Labor-Day rule treats as a holiday and bumps to Tuesday the 7th.
+        For 2027, the first Monday of September falls on the 6th (Labor Day),
+        so the sale moves to the following Monday, the 13th.
         """
         html = _page_html([("September 2027", "/DocumentCenter/View/9999")])
         _, _, auction_date = self._run(
@@ -508,7 +524,7 @@ class TestFetchAndParseWebpage(unittest.TestCase):
             final_url='https://www.gtcountysc.gov/223/Foreclosure-Sales',
             now=datetime(2026, 8, 2),
         )
-        self.assertEqual(auction_date.date(), datetime(2027, 9, 7).date())
+        self.assertEqual(auction_date.date(), datetime(2027, 9, 13).date())
 
     def test_missing_h2_raises(self):
         html = "<html><body><ul><li><a href='/x'>August 2026</a></li></ul></body></html>"
