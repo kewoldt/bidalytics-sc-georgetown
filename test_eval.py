@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "evals"))
@@ -79,8 +80,23 @@ class TestReplay(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def _record(self, text):
-        body = {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"}
+    def _current_fingerprint(self, case):
+        """The fingerprint of the request the current code sends for this case."""
+        sent = {}
+
+        def create(**kwargs):
+            sent.update(kwargs)
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text="[]")],
+                                   stop_reason="end_turn", stop_details=None)
+
+        fake = SimpleNamespace(messages=SimpleNamespace(create=create))
+        with mock.patch.object(run_eval.lambda_function, "AnthropicBedrock", return_value=fake):
+            run_eval.lambda_function.process_pdf_with_bedrock(case["pdf"], case["meta"]["auction_date"])
+        return run_eval.request_fingerprint(sent)
+
+    def _record(self, text, fingerprint=None):
+        body = {"content": [{"type": "text", "text": text}], "stop_reason": "end_turn",
+                "request_fingerprint": fingerprint or self._current_fingerprint(self.case)}
         (self.recordings / "unit-case.json").write_text(json.dumps(body))
 
     def test_replay_parses_like_production(self):
@@ -95,6 +111,26 @@ class TestReplay(unittest.TestCase):
         with mock.patch.object(run_eval, "RECORDINGS_DIR", self.recordings):
             predicted, _ = run_eval.run_case(self.case, "replay", record=False)
         self.assertIsNone(predicted)
+
+    def test_recording_from_an_older_prompt_is_stale(self):
+        self._record(json.dumps(self.case["expected"]), fingerprint="made-with-an-older-prompt")
+        with mock.patch.object(run_eval, "RECORDINGS_DIR", self.recordings):
+            with self.assertRaises(run_eval.StaleRecordingError):
+                run_eval.run_case(self.case, "replay", record=False)
+
+    def test_changed_input_pdf_is_stale(self):
+        self._record(json.dumps(self.case["expected"]))
+        changed = dict(self.case, pdf=b"%PDF-1.4 a different pdf")
+        with mock.patch.object(run_eval, "RECORDINGS_DIR", self.recordings):
+            with self.assertRaises(run_eval.StaleRecordingError):
+                run_eval.run_case(changed, "replay", record=False)
+
+    def test_fingerprint_ignores_model_id(self):
+        request = {"model": "a", "max_tokens": 10, "messages": [{"role": "user", "content": "hi"}]}
+        self.assertEqual(run_eval.request_fingerprint(request),
+                         run_eval.request_fingerprint(dict(request, model="b")))
+        self.assertNotEqual(run_eval.request_fingerprint(request),
+                            run_eval.request_fingerprint(dict(request, max_tokens=20)))
 
     def test_missing_recording_is_a_setup_error(self):
         with mock.patch.object(run_eval, "RECORDINGS_DIR", self.recordings):

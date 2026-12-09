@@ -26,6 +26,7 @@ Examples:
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -50,12 +51,37 @@ class SetupError(Exception):
     pass
 
 
+class StaleRecordingError(SetupError):
+    """The code now sends Bedrock a different request than the recording was made with."""
+
+
 # --- Bedrock client stand-ins -------------------------------------------------
 #
 # Production calls Bedrock through the anthropic SDK:
 #     AnthropicBedrock().messages.create(...)
 # Live mode wraps that client to capture the response; replay mode returns a
 # recorded response with the same shape (content blocks + stop_reason).
+
+def request_fingerprint(request):
+    """Hash everything the code sends to Bedrock except the model id: the prompt
+    text, max_tokens, effort and the PDF bytes. If any of it changes, recorded
+    responses no longer reflect what the model would return.
+
+    The model id is excluded because it lives in the Lambda's MODEL_ID setting,
+    which CI never sees; re-run the live eval by hand after changing models."""
+    def normalize(value):
+        if isinstance(value, dict):
+            if value.get("type") == "base64" and "data" in value:
+                digest = hashlib.sha256(value["data"].encode("utf-8")).hexdigest()
+                return {**value, "data": f"sha256:{digest}"}
+            return {k: normalize(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [normalize(v) for v in value]
+        return value
+
+    material = {k: normalize(v) for k, v in request.items() if k != "model"}
+    return hashlib.sha256(json.dumps(material, sort_keys=True).encode("utf-8")).hexdigest()
+
 
 def _scrub(message):
     """Keep only what parsing and debugging need. Thinking blocks and the model
@@ -87,22 +113,34 @@ class RecordingClient:
         def create(**kwargs):
             message = real_client.messages.create(**kwargs)
             self.body = _scrub(message)
+            self.body["request_fingerprint"] = request_fingerprint(kwargs)
             return message
 
         self.messages = _Messages(create)
 
 
 class ReplayClient:
-    """Returns a recorded response instead of calling Bedrock."""
+    """Returns a recorded response instead of calling Bedrock, but only if the
+    current code sends the same request the recording was made with."""
 
-    def __init__(self, body):
+    def __init__(self, body, case_id):
         self.body = body
         message = SimpleNamespace(
             content=[SimpleNamespace(**block) for block in body["content"]],
             stop_reason=body.get("stop_reason"),
             stop_details=None,
         )
-        self.messages = _Messages(lambda **kwargs: message)
+
+        def create(**kwargs):
+            if body.get("request_fingerprint") != request_fingerprint(kwargs):
+                raise StaleRecordingError(
+                    f"Recording for {case_id} is stale: the prompt, request settings or "
+                    f"input PDF changed since it was recorded. Run "
+                    f"`python evals/run_eval.py --mode live --record` and commit the new recordings."
+                )
+            return message
+
+        self.messages = _Messages(create)
 
 
 # --- Case loading -------------------------------------------------------------
@@ -142,7 +180,7 @@ def run_case(case, mode, record):
             raise SetupError(
                 f"No recording for {case['id']}. Run with --mode live --record first."
             )
-        client = ReplayClient(json.loads(recording_path.read_text()))
+        client = ReplayClient(json.loads(recording_path.read_text()), case["id"])
         factory = lambda *a, **k: client  # noqa: E731
     else:
         real_factory = lambda_function.AnthropicBedrock

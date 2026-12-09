@@ -14,7 +14,8 @@ pip3 install -r requirements-dev.txt
 # Run all tests
 python3 -m unittest test_lambda.py -v
 
-# Extraction eval (replay; add --mode live --record with AWS creds + MODEL_ID to re-record)
+# Extraction eval (replay; add --mode live --record with AWS creds + MODEL_ID to re-record).
+# Replay fails as stale whenever the prompt/request/PDF changed: re-record and commit evals/recordings/.
 python3 evals/run_eval.py
 
 # Run a specific test class

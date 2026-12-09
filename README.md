@@ -229,15 +229,46 @@ bidalytics-sc-georgetown/
 MIT License - See LICENSE file for details
 ## Extraction eval
 
-`evals/` holds a golden dataset and a harness that scores what Bedrock extracts from each PDF against hand-verified expected records.
+`evals/` holds a golden dataset and a harness that scores what Bedrock extracts from each PDF against expected records.
 
-- **Cases** (`evals/cases/<id>/`): `input.pdf`, `expected.json`, and `meta.json` (`auction_date`, `source`, `verified`). Real county PDFs are drafted with `evals/tools/draft_expected.py`, which uses pdfplumber rather than the model so the answer key stays independent of it, and stay ungated until a person sets `"verified": true`. Synthetic edge-case PDFs come from `evals/tools/make_synthetic_cases.py` and are correct by construction.
-- **Metrics:** recall (rows found), precision (no invented or duplicate rows), field-level accuracy, invalid-JSON cases, and `max_tokens` truncation. Thresholds live in `evals/thresholds.json`.
-- **Replay mode** (CI on every push/PR): recorded model responses in `evals/recordings/` go through the real parsing code. No AWS calls.
-- **Live mode** (`.github/workflows/eval-live.yml`): calls Bedrock when `lambda_function.py` or `evals/` changes, or on demand.
+- **Cases** (`evals/cases/<id>/`): `input.pdf`, `expected.json`, and `meta.json` (`auction_date`, `source`, `verified`). Expected records are drafted with `evals/tools/draft_expected.py`, which uses pdfplumber rather than the model so the answer key stays independent of it. Synthetic edge-case PDFs come from `evals/tools/make_synthetic_cases.py` and are correct by construction. Real county PDFs name private individuals, so they are gitignored and live only on your machine; CI runs the synthetic cases.
+- **Metrics:** recall (rows found), precision (no invented or duplicate rows), field-level accuracy, invalid-JSON cases, and `max_tokens` truncation. Thresholds live in `evals/thresholds.json` (currently 100%).
+- **Replay mode** (CI on every push/PR): recorded model responses in `evals/recordings/` go through the real parsing code, with no AWS calls. Each recording stores a fingerprint of the request (prompt, `max_tokens`, effort, PDF bytes). If the code now sends something different, replay fails as stale, so a prompt change can't pass CI without a fresh live run.
+- **Live mode:** calls Bedrock for real. Run it locally (below), or via `.github/workflows/eval-live.yml`, which needs the `AWS_EVAL_ROLE_ARN` and `BEDROCK_MODEL_ID` repo secrets and skips without them.
+
+Exit codes: `0` pass, `1` below thresholds, `2` setup error (including a stale recording).
 
 ```bash
-python evals/run_eval.py                                   # replay, exits 1 below thresholds
-MODEL_ID=<arn> python evals/run_eval.py --mode live --record  # re-record after prompt/model changes
-python -m unittest test_eval -v                            # harness unit tests
+python evals/run_eval.py                       # replay (what CI runs)
+python evals/run_eval.py --include-unverified  # also gate on cases not yet marked verified
+python -m unittest test_lambda test_eval -v    # unit tests
 ```
+
+### When you change the prompt or request settings
+
+CI fails with "Recording … is stale" until you do this:
+
+1. Edit the prompt or request in `lambda_function.py`.
+2. Log in and set the model the Lambda uses:
+   ```bash
+   aws login
+   export AWS_REGION=us-east-1
+   export MODEL_ID="$(aws lambda get-function-configuration --function-name bidalytics-sc-georgetown --query 'Environment.Variables.MODEL_ID' --output text)"
+   ```
+3. Run the live eval and record the new responses:
+   ```bash
+   python evals/run_eval.py --mode live --record --include-unverified
+   ```
+4. Check the scores. If anything is below 100%, read the mismatches in the report before going further.
+5. Commit `evals/recordings/` together with the prompt change.
+
+### When you change the model
+
+The model ID is not part of the fingerprint (it lives in the Lambda's `MODEL_ID` setting, which CI never sees), so CI can't tell you to re-record. Set `MODEL_ID` to the new model, run steps 3–5 above **before** changing it in the Lambda console, and deploy only if it passes.
+
+### When you add a new month's PDF
+
+```bash
+python evals/tools/draft_expected.py <pdf> real-YYYY-MM "YYYY-MM-DD 00:00:00"   # auction date as the Lambda computes it
+```
+Check every row of `evals/cases/real-YYYY-MM/expected.json` against the PDF, set `"verified": true` in its `meta.json`, then run steps 2–4 above to record it.
