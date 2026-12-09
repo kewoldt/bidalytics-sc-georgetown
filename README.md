@@ -233,7 +233,7 @@ MIT License - See LICENSE file for details
 
 - **Cases** (`evals/cases/<id>/`): `input.pdf`, `expected.json`, and `meta.json` (`auction_date`, `source`, `verified`). Real county PDFs are drafted with `evals/tools/draft_expected.py`, which uses pdfplumber rather than the model so the answer key stays independent of it, and stay ungated until a person sets `"verified": true`. Synthetic edge-case PDFs come from `evals/tools/make_synthetic_cases.py` and are correct by construction.
 - **Metrics:** recall (rows found), precision (no invented or duplicate rows), field-level accuracy, invalid-JSON cases, and `max_tokens` truncation. Thresholds live in `evals/thresholds.json`.
-- **Replay mode** (CI on every push/PR): recorded model responses in `evals/recordings/` go through the real parsing code. No AWS calls.
+- **Replay mode** (CI on every push/PR): recorded model responses in `evals/recordings/` go through the real parsing code. No AWS calls. Each recording stores a fingerprint of the request (prompt, `max_tokens`, effort, PDF bytes); if the code now sends something different, replay fails as stale, so a prompt change can't pass CI without a fresh live run. The model ID is not fingerprinted (it lives in the Lambda's `MODEL_ID` setting), so re-record by hand after changing models.
 - **Live mode** (`.github/workflows/eval-live.yml`): calls Bedrock when `lambda_function.py` or `evals/` changes, or on demand.
 
 ```bash

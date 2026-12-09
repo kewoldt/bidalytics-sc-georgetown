@@ -9,5 +9,6 @@
   "usage": {
     "input_tokens": 3542,
     "output_tokens": 2995
-  }
+  },
+  "request_fingerprint": "2727626b261fc9e792a7f864d92cb233c4ca7046935df86a90f87aada7499ecd"
 }
